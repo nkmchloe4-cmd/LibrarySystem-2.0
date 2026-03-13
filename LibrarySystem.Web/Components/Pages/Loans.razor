@@ -1,0 +1,122 @@
+﻿@page "/loans"
+@rendermode InteractiveServer
+@using LibrarySystem.Core.Models
+@using LibrarySystem.Data.Services 
+@inject LoanService LoanService
+@inject BookService BookService
+@inject MemberService MemberService
+
+<h3>Loans</h3>
+<h4>Create New Loan</h4>
+
+<EditForm Model="newLoan" OnValidSubmit="CreateLoan" FormName="CreateLoanForm">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div class="mb-3">
+        <label>Member</label>
+        <select class="form-select" @bind="newLoan.MemberId">
+            <option value="">-- Select Member --</option>
+            @foreach (var m in members)
+            {
+                <option value="@m.Id">@m.Name</option>
+            }
+        </select>
+    </div>
+    <div class="mb-3">
+        <label>Book</label>
+        <select class="form-select" @bind="newLoan.BookId">
+            <option value="">-- Select Book --</option>
+            @foreach (var b in books.Where(b => b.IsAvailable))
+            {
+                <option value="@b.Id">@b.Title</option>
+            }
+        </select>
+    </div>
+    <div class="mb-3">
+        <label>Due Date</label>
+        <InputDate class="form-control" @bind-Value="newLoan.DueDate" />
+    </div>
+    <button class="btn btn-primary" type="submit">Create Loan</button>
+</EditForm>
+
+<hr />
+<h4>Active Loans</h4>
+
+@if (activeLoans == null)
+{
+    <p>Loading...</p>
+}
+else if (!activeLoans.Any())
+{
+    <p>No active loans.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Book</th>
+                <th>Member</th>
+                <th>Loan Date</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var loan in activeLoans)
+            {
+                var localLoan = loan;
+                var overdue = localLoan.DueDate < DateTime.Now;
+                <tr class="@(overdue ? "table-danger" : "")">
+                    <td>@localLoan.Book.Title</td>
+                    <td>@localLoan.Member.Name</td>
+                    <td>@localLoan.LoanDate.ToString("yyyy-MM-dd")</td>
+                    <td>@localLoan.DueDate.ToString("yyyy-MM-dd")</td>
+                    <td>
+                        @if (overdue)
+                        {
+                            <span class="text-danger fw-bold">Overdue</span>
+                        }
+                        else
+                        {
+                            <span class="text-success">Active</span>
+                        }
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-success" @onclick='() => ReturnBook(localLoan.Id)'>Return</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Book> books = new();
+    private List<Member> members = new();
+    private List<Loan> activeLoans = new();
+    private Loan newLoan = new() { DueDate = DateTime.Now.AddDays(14) };
+
+    protected override async Task OnInitializedAsync()
+    {
+        books = (await BookService.GetAllBooksAsync()).ToList();
+        members = (await MemberService.GetAllMembersAsync()).ToList();
+        activeLoans = (await LoanService.GetActiveLoansAsync()).ToList();
+    }
+
+    private async Task CreateLoan()
+    {
+        await LoanService.BorrowBookAsync(newLoan.BookId, newLoan.MemberId, newLoan.DueDate);
+        activeLoans = (await LoanService.GetActiveLoansAsync()).ToList();
+        books = (await BookService.GetAllBooksAsync()).ToList();
+        newLoan = new Loan { DueDate = DateTime.Now.AddDays(14) };
+    }
+
+    private async Task ReturnBook(int loanId)
+    {
+        await LoanService.ReturnBookAsync(loanId);
+        activeLoans = (await LoanService.GetActiveLoansAsync()).ToList();
+        books = (await BookService.GetAllBooksAsync()).ToList();
+    }
+}

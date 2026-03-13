@@ -1,0 +1,175 @@
+﻿@page "/books/{Id:int}"
+@rendermode InteractiveServer
+@using LibrarySystem.Core.Models
+@using LibrarySystem.Data.Services
+@inject BookService BookService
+@inject LoanService LoanService
+@inject MemberService MemberService
+@inject NavigationManager Nav
+
+<h3>Book Details</h3>
+
+@if (book == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="card p-3 mb-4">
+        <h4>@book.Title</h4>
+        <p><strong>Author:</strong> @book.Author</p>
+        <p><strong>ISBN:</strong> @book.ISBN</p>
+        <p><strong>Published:</strong> @book.PublishedYear</p>
+        <p>
+            <strong>Status:</strong>
+            @if (book.IsAvailable)
+            {
+                <span class="text-success">🟢 Available</span>
+            }
+            else
+            {
+                <span class="text-danger">🔴 Borrowed</span>
+            }
+        </p>
+
+        @if (book.IsAvailable)
+        {
+            <div class="mt-3">
+                <label class="form-label"><strong>Borrow to member:</strong></label>
+                <select class="form-select w-25 d-inline-block me-2" @bind="_selectedMemberId">
+                    <option value="0">-- Select Member --</option>
+                    @foreach (var m in _members)
+                    {
+                        <option value="@m.Id">@m.Name</option>
+                    }
+                </select>
+                <button class="btn btn-success" @onclick="BorrowBook" disabled="@(_selectedMemberId == 0)">
+                    Borrow
+                </button>
+            </div>
+        }
+        else
+        {
+            <button class="btn btn-warning mt-3" @onclick="ReturnBook">Return Book</button>
+        }
+
+        @if (!string.IsNullOrEmpty(_message))
+        {
+            <div class="alert @(_isError ? "alert-danger" : "alert-success") mt-3">@_message</div>
+        }
+
+        <div class="mt-3">
+            <button class="btn btn-secondary me-2" @onclick="EditBook">Edit</button>
+            <button class="btn btn-secondary" @onclick="Back">Back</button>
+        </div>
+    </div>
+
+    <h4>Loan History</h4>
+
+    @if (loans == null || !loans.Any())
+    {
+        <p>No loan history for this book.</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Member</th>
+                    <th>Loan Date</th>
+                    <th>Due Date</th>
+                    <th>Returned</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var loan in loans)
+                {
+                    <tr>
+                        <td>@loan.Member.Name</td>
+                        <td>@loan.LoanDate.ToString("yyyy-MM-dd")</td>
+                        <td>@loan.DueDate.ToString("yyyy-MM-dd")</td>
+                        <td>
+                            @if (loan.ReturnDate == null)
+                            {
+                                <span class="text-danger">Not returned</span>
+                            }
+                            else
+                            {
+                                @loan.ReturnDate?.ToString("yyyy-MM-dd")
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Book? book;
+    private List<Loan>? loans;
+    private List<Member> _members = new();
+    private int _selectedMemberId = 0;
+    private string _message = string.Empty;
+    private bool _isError = false;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        book = await BookService.GetBookByIdAsync(Id);
+        loans = (await LoanService.GetAllLoansAsync())
+            .Where(l => l.BookId == Id)
+            .OrderByDescending(l => l.LoanDate)
+            .ToList();
+        _members = await MemberService.GetAllMembersAsync();
+    }
+
+    private async Task BorrowBook()
+    {
+        if (_selectedMemberId == 0) return;
+
+        var loan = await LoanService.BorrowBookAsync(Id, _selectedMemberId, DateTime.Now.AddDays(14));
+
+        if (loan == null)
+        {
+            _message = "Could not borrow book. It may already be borrowed.";
+            _isError = true;
+        }
+        else
+        {
+            _message = "Book successfully borrowed!";
+            _isError = false;
+            _selectedMemberId = 0;
+            await LoadData();
+        }
+    }
+
+    private async Task ReturnBook()
+    {
+        var activeLoan = loans?.FirstOrDefault(l => l.ReturnDate == null);
+        if (activeLoan == null) return;
+
+        var result = await LoanService.ReturnBookAsync(activeLoan.Id);
+
+        if (result)
+        {
+            _message = "Book successfully returned!";
+            _isError = false;
+            await LoadData();
+        }
+        else
+        {
+            _message = "Could not return book.";
+            _isError = true;
+        }
+    }
+
+    private void EditBook() => Nav.NavigateTo($"/bookform/{Id}");
+    private void Back() => Nav.NavigateTo("/books");
+}

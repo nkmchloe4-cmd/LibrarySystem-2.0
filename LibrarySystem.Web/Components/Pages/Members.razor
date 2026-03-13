@@ -1,0 +1,77 @@
+﻿@page "/members"
+@rendermode InteractiveServer
+@using LibrarySystem.Core.Models
+@using LibrarySystem.Data.Services 
+@inject MemberService MemberService
+@inject NavigationManager Nav
+
+<h3>Members</h3>
+<button class="btn btn-primary mb-3" @onclick='() => Nav.NavigateTo("/memberform")'>Add Member</button>
+
+@if (members == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Member ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Member Since</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var m in members)
+            {
+                var localMember = m;
+                <tr>
+                    <td>@localMember.MemberId</td>
+                    <td>@localMember.Name</td>
+                    <td>@localMember.Email</td>
+                    <td>@localMember.MemberSince.ToString("yyyy-MM-dd")</td>
+                    <td>
+                        <button class="btn btn-sm btn-secondary me-2"
+                          @onclick='() => Nav.NavigateTo($"/memberform/{localMember.Id}")'>Edit</button>                        @if (confirmDeleteId == localMember.Id)
+                        {
+                            <span>Are you sure?</span>
+                            <button class="btn btn-sm btn-danger ms-2" @onclick="ConfirmDelete">Yes</button>
+                            <button class="btn btn-sm btn-secondary ms-2" @onclick="CancelDelete">No</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-danger" @onclick="() => AskDelete(localMember.Id)">Delete</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Member>? members;
+    private int? confirmDeleteId = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        members = await MemberService.GetAllMembersAsync();
+    }
+
+    private void AskDelete(int id) => confirmDeleteId = id;
+
+    private async Task ConfirmDelete()
+    {
+        if (confirmDeleteId.HasValue)
+        {
+            await MemberService.DeleteMemberAsync(confirmDeleteId.Value);
+            members = await MemberService.GetAllMembersAsync();
+            confirmDeleteId = null;
+        }
+    }
+
+    private void CancelDelete() => confirmDeleteId = null;
+}

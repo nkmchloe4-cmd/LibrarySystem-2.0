@@ -1,0 +1,156 @@
+﻿@page "/members/{Id:int}"
+@rendermode InteractiveServer
+@using LibrarySystem.Core.Models
+@using LibrarySystem.Data.Services 
+@inject MemberService MemberService
+@inject LoanService LoanService
+@inject NavigationManager Nav
+
+<h3>Member Details</h3>
+
+@if (member == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="card p-3 mb-4">
+        <h4>@member.Name</h4>
+        <p><strong>Member ID:</strong> @member.MemberId</p>
+        <p><strong>Email:</strong> @member.Email</p>
+
+        <button class="btn btn-warning" @onclick="EditMember">Edit</button>
+        <button class="btn btn-secondary ms-2" @onclick="Back">Back</button>
+    </div>
+
+    <h4>Active Loans</h4>
+
+    @if (!activeLoans.Any())
+    {
+        <p>No active loans.</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Loan Date</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var loan in activeLoans)
+                {
+                    var localLoan = loan;
+                    var overdue = localLoan.DueDate < DateTime.Now;
+                    <tr class="@(overdue ? "table-danger" : "")">
+                        <td>@localLoan.Book.Title</td>
+                        <td>@localLoan.LoanDate.ToString("yyyy-MM-dd")</td>
+                        <td>@localLoan.DueDate.ToString("yyyy-MM-dd")</td>
+                        <td>
+                            @if (overdue)
+                            {
+                                <span class="text-danger fw-bold">Overdue</span>
+                            }
+                            else
+                            {
+                                <span class="text-success">Active</span>
+                            }
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-success" @onclick="() => ReturnBook(localLoan.Id)">Return</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h4>Loan History</h4>
+
+    @if (!loanHistory.Any())
+    {
+        <p>No loan history.</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Loan Date</th>
+                    <th>Due Date</th>
+                    <th>Returned</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var loan in loanHistory)
+                {
+                    <tr>
+                        <td>@loan.Book.Title</td>
+                        <td>@loan.LoanDate.ToString("yyyy-MM-dd")</td>
+                        <td>@loan.DueDate.ToString("yyyy-MM-dd")</td>
+                        <td>
+                            @if (loan.ReturnDate == null)
+                            {
+                                <span class="text-danger">Not returned</span>
+                            }
+                            else
+                            {
+                                @loan.ReturnDate?.ToString("yyyy-MM-dd")
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Member? member;
+    private List<Loan> activeLoans = new();
+    private List<Loan> loanHistory = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        member = await MemberService.GetMemberByIdAsync(Id);
+
+        var allLoans = await LoanService.GetAllLoansAsync();
+
+        activeLoans = allLoans
+            .Where(l => l.MemberId == Id && l.ReturnDate == null)
+            .OrderByDescending(l => l.LoanDate)
+            .ToList();
+
+        loanHistory = allLoans
+            .Where(l => l.MemberId == Id)
+            .OrderByDescending(l => l.LoanDate)
+            .ToList();
+    }
+
+    private async Task ReturnBook(int loanId)
+    {
+        await LoanService.ReturnBookAsync(loanId);
+
+        var allLoans = await LoanService.GetAllLoansAsync();
+
+        activeLoans = allLoans
+            .Where(l => l.MemberId == Id && l.ReturnDate == null)
+            .OrderByDescending(l => l.LoanDate)
+            .ToList();
+
+        loanHistory = allLoans
+            .Where(l => l.MemberId == Id)
+            .OrderByDescending(l => l.LoanDate)
+            .ToList();
+    }
+
+    private void EditMember() => Nav.NavigateTo($"/memberform/{Id}");
+    private void Back() => Nav.NavigateTo("/members");
+}

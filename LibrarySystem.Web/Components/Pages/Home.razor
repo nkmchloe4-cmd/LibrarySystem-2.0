@@ -1,0 +1,81 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using LibrarySystem.Data.Services
+@inject BookService BookService
+@inject MemberService MemberService
+@inject LoanService LoanService
+
+<PageTitle>Library System</PageTitle>
+
+<div class="p-4">
+    <h1>📚 Library System</h1>
+    <p class="lead">Welcome to the Library Management System.</p>
+
+    @if (_loading)
+    {
+        <p>Loading statistics...</p>
+    }
+    else
+    {
+        <div class="row mt-4">
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-primary">
+                    <div class="card-body">
+                        <h5 class="card-title">Total Books</h5>
+                        <p class="card-text display-6">@_totalBooks</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-success">
+                    <div class="card-body">
+                        <h5 class="card-title">Available Books</h5>
+                        <p class="card-text display-6">@_availableBooks</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-info">
+                    <div class="card-body">
+                        <h5 class="card-title">Members</h5>
+                        <p class="card-text display-6">@_totalMembers</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-white @(_overdueLoans > 0 ? "bg-danger" : "bg-warning")">
+                    <div class="card-body">
+                        <h5 class="card-title">Active Loans</h5>
+                        <p class="card-text display-6">@_activeLoans</p>
+                        @if (_overdueLoans > 0)
+                        {
+                            <small>⚠️ @_overdueLoans overdue</small>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h4 class="mt-4">Quick Navigation</h4>
+        <div class="d-flex gap-3 mt-2">
+            <a href="/books" class="btn btn-outline-primary">📖 Books</a>
+            <a href="/members" class="btn btn-outline-info">👥 Members</a>
+            <a href="/loans" class="btn btn-outline-warning">🔄 Loans</a>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private int _totalBooks, _availableBooks, _totalMembers, _activeLoans, _overdueLoans;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _totalBooks = await BookService.CountAsync();
+        _availableBooks = await BookService.CountAvailableAsync();
+        _totalMembers = await MemberService.CountAsync();
+        _activeLoans = await LoanService.CountActiveAsync();
+        _overdueLoans = (await LoanService.GetOverdueLoansAsync()).Count;
+        _loading = false;
+    }
+}

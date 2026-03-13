@@ -1,0 +1,88 @@
+﻿@page "/memberform"
+@page "/memberform/{Id:int}"
+@rendermode InteractiveServer
+@using LibrarySystem.Core.Models
+@using LibrarySystem.Data.Services
+@inject MemberService MemberService
+@inject NavigationManager Nav
+
+<h3>@(Id == 0 ? "Add Member" : "Edit Member")</h3>
+
+@if (member == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <EditForm Model="member" OnValidSubmit="SaveMember" FormName="MemberForm">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="mb-3">
+            <label class="form-label">Name</label>
+            <InputText class="form-control" @bind-Value="member.Name" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Member ID</label>
+            <input class="form-control" value="@member.MemberId" disabled />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Email</label>
+            <InputText class="form-control" @bind-Value="member.Email" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Member Since</label>
+            <input class="form-control" value="@member.MemberSince.ToString("yyyy-MM-dd")" disabled />
+        </div>
+        <button class="btn btn-primary" type="submit">Save</button>
+        <button class="btn btn-secondary ms-2" type="button" @onclick="Cancel">Cancel</button>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Member? member;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id == 0)
+        {
+            member = new Member
+            {
+                Name = "",
+                Email = "",
+                MemberId = await GenerateMemberId(),
+                MemberSince = DateTime.Now
+            };
+        }
+        else
+        {
+            member = await MemberService.GetMemberByIdAsync(Id);
+        }
+    }
+
+    private async Task<string> GenerateMemberId()
+    {
+        var members = await MemberService.GetAllMembersAsync();
+        var lastId = members
+            .Select(m => m.MemberId)
+            .Where(id => id.StartsWith("M"))
+            .Select(id => int.TryParse(id.Substring(1), out int num) ? num : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        return $"M{(lastId + 1):D3}";
+    }
+
+    private async Task SaveMember()
+    {
+        if (Id == 0)
+            await MemberService.AddMemberAsync(member!);
+        else
+            await MemberService.UpdateMemberAsync(member!);
+
+        Nav.NavigateTo("/members");
+    }
+
+    private void Cancel() => Nav.NavigateTo("/members");
+}

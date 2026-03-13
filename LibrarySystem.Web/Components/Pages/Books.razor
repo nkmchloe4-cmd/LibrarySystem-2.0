@@ -1,0 +1,96 @@
+﻿@page "/books"
+@rendermode InteractiveServer
+@using LibrarySystem.Core.Models
+@using LibrarySystem.Data.Services 
+@inject BookService BookService
+@inject NavigationManager Nav
+
+<h3>Books</h3>
+<button class="btn btn-primary mb-3" @onclick="AddBook">Add Book</button>
+
+@if (books == null)
+{
+    <p>Loading...</p>
+}
+else if (!books.Any())
+{
+    <p>No books found.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Author</th>
+                <th>ISBN</th>
+                <th>Year</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var b in books)
+            {
+                var localBook = b;
+                <tr>
+                    <td>@localBook.Title</td>
+                    <td>@localBook.Author</td>
+                    <td>@localBook.ISBN</td>
+                    <td>@localBook.PublishedYear</td>
+                    <td>
+                        @if (localBook.IsAvailable)
+                        {
+                            <span class="text-success">Available</span>
+                        }
+                        else
+                        {
+                            <span class="text-danger">Borrowed</span>
+                        }
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-info me-2" @onclick='() => ViewDetails(localBook.Id)'>Details</button>
+                        <button class="btn btn-sm btn-warning me-2" @onclick='() => EditBook(localBook.Id)'>Edit</button>
+                        @if (confirmDeleteId == localBook.Id)
+                        {
+                            <span>Are you sure?</span>
+                            <button class="btn btn-sm btn-danger ms-2" @onclick="ConfirmDelete">Yes</button>
+                            <button class="btn btn-sm btn-secondary ms-2" @onclick="CancelDelete">No</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-danger" @onclick='() => AskDelete(localBook.Id)'>Delete</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Book>? books;
+    private int? confirmDeleteId = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        books = (await BookService.GetAllBooksAsync()).ToList();
+    }
+
+    private void AddBook() => Nav.NavigateTo("/bookform");
+    private void EditBook(int id) => Nav.NavigateTo($"/bookform/{id}");
+    private void ViewDetails(int id) => Nav.NavigateTo($"/books/{id}");
+
+    private void AskDelete(int id) => confirmDeleteId = id;
+    private void CancelDelete() => confirmDeleteId = null;
+
+    private async Task ConfirmDelete()
+    {
+        if (confirmDeleteId.HasValue)
+        {
+            await BookService.DeleteBookAsync(confirmDeleteId.Value);
+            books = (await BookService.GetAllBooksAsync()).ToList();
+            confirmDeleteId = null;
+        }
+    }
+}
